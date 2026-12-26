@@ -13,13 +13,12 @@
 
 <div id="gate" class="gate">
   <div id="gateBox" class="gateBox">
-    <div class="brandMark" aria-hidden="true">◈</div>
+    <div class="brandMark" id="brandMark" aria-hidden="true">◈</div>
     <h1 class="gateTitle" id="gateTitle">Welcome</h1>
     <p class="gateSub" id="gateSub" hidden></p>
 
-    <div class="display" id="display" aria-label="Password">
-      <span class="dots" id="dots"></span>
-      <span class="caret" aria-hidden="true"></span>
+    <div class="display" id="display">
+      <input class="pwInput" id="pwInput" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64" aria-label="Password">
       <button type="button" class="kbdToggle" id="btnKeyboard" aria-label="Show keyboard" aria-expanded="false" title="Show keyboard">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="2.5" y="6" width="19" height="12" rx="2.2"/>
@@ -32,16 +31,18 @@
     <div class="keyboard" id="keyboard" aria-label="Keyboard"></div>
 
     <div class="actions">
-      <button type="button" class="act" id="btnSecondary">Admin</button>
+      <button type="button" class="act" id="btnSecondary" hidden>Back</button>
       <button type="button" class="act actPrimary" id="btnPrimary">Unlock</button>
     </div>
   </div>
 </div>
 
 <div id="page" class="page hidden">
+  <iframe id="pageFrame" class="pageFrame" title="Page" referrerpolicy="no-referrer"></iframe>
   <button type="button" class="lockBtn" id="btnLock">Lock</button>
 </div>
 
+<script src="js/vault.js"></script>
 <script src="js/gate.js"></script>
 </body>
 </html>
