@@ -26,6 +26,7 @@ body {
 }
 
 .hidden { display: none !important; }
+[hidden] { display: none !important; }
 
 /* ---------- password gate ---------- */
 
@@ -138,6 +139,27 @@ body {
 .pwInput::-ms-clear { display: none; }
 .pwInput::-webkit-credentials-auto-fill-button { display: none !important; }
 .pwInput::selection { background: transparent; color: transparent; }
+
+.adminFields {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.fieldLabel {
+  margin: 1px 0 -2px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+.displaySmall { height: 50px; }
+.displaySmall + .fieldLabel { margin-top: 6px; }
+.adminFields .pwInput {
+  padding: 0 46px;
+  font-size: 20px;
+  letter-spacing: 6px;
+  text-indent: 6px;
+}
 
 .kbdToggle {
   position: absolute;
@@ -296,7 +318,10 @@ body {
   .gateBox { padding: 18px 12px 16px; gap: 10px; }
   .gateTitle { font-size: 22px; }
   .display { height: 52px; }
+  .displaySmall { height: 46px; }
   .pwInput { padding: 0 46px 0 54px; font-size: 20px; letter-spacing: 8px; text-indent: 8px; }
+  .adminFields .pwInput { padding: 0 42px; font-size: 18px; letter-spacing: 5px; text-indent: 5px; }
+  .fieldLabel { font-size: 11px; }
   .kbdToggle { width: 34px; height: 34px; right: 6px; }
   .key { height: 40px; font-size: 15px; border-radius: 8px; }
   .krow { gap: 4px; }

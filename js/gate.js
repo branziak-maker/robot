@@ -3,11 +3,11 @@
 (() => {
   // ---------------------------------------------------------------------------
   //  Password protection: the actual page content is never in index.html.
-  //  It is stored as AES-256-GCM ciphertext and can only be decrypted with the
-  //  data key, which is wrapped with a key derived from the password (PBKDF2).
-  //  Only wrapped keys and salts are stored; plaintext passwords are never saved.
-  //  A password changed in admin mode is saved to localStorage of this browser
-  //  (static hosting has no server), always only as a new wrapped data key.
+  //  It is stored as an AES-256-GCM ciphertext archive and can only be decrypted
+  //  with the data key, which is wrapped with a key derived from the password
+  //  (PBKDF2). Plaintext passwords are never stored.
+  //  Entering the admin password opens the change-password form with two new
+  //  textboxes; saving rewraps the data key with the new user password.
   // ---------------------------------------------------------------------------
   const VAULT = window.__HESLO_VAULT__;
   const ITER = 210000;
@@ -20,14 +20,20 @@
   // ---------- DOM ----------
   const gate = document.getElementById('gate');
   const gateBox = document.getElementById('gateBox');
-  const brandMark = document.getElementById('brandMark');
   const displayEl = document.getElementById('display');
   const pwInput = document.getElementById('pwInput');
+  const entryFields = document.getElementById('entryFields');
+  const adminFields = document.getElementById('adminFields');
+  const newDisplay = document.getElementById('newDisplay');
+  const newPw = document.getElementById('newPw');
+  const confirmDisplay = document.getElementById('confirmDisplay');
+  const confirmPw = document.getElementById('confirmPw');
   const msgEl = document.getElementById('gateMsg');
   const titleEl = document.getElementById('gateTitle');
   const subEl = document.getElementById('gateSub');
   const keyboardEl = document.getElementById('keyboard');
   const btnKeyboard = document.getElementById('btnKeyboard');
+  const btnKeyboardAdmin = document.getElementById('btnKeyboardAdmin');
   const btnSecondary = document.getElementById('btnSecondary');
   const btnPrimary = document.getElementById('btnPrimary');
   const pageEl = document.getElementById('page');
@@ -35,9 +41,9 @@
   const btnLock = document.getElementById('btnLock');
 
   // ---------- state ----------
-  let mode = 'entry';       // entry | admin | new | confirm
-  let newPassword = '';     // new password during a change
-  let adminDataKey = null;  // unwrapped data key while in the admin flow
+  let mode = 'entry';       // entry | admin
+  let activeAdminField = 'new';
+  let adminDataKey = null;  // unwrapped data key while in the admin change form
   let busy = false;
   let shiftOn = false;
   let keyboardOpen = false;
@@ -45,7 +51,6 @@
   let lockUntil = 0;
   let cdTimer = 0;
   let unlocking = false;
-  let pressTimer = 0;
 
   // ---------- crypto ----------
   function b64ToBytes(b64) {
@@ -111,6 +116,26 @@
       iter: ITER
     };
   }
+  function getEntryRecord() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        const r = JSON.parse(raw);
+        if (validRecord(r)) return r;
+      }
+    } catch (e) { /* localStorage unavailable - use the default password */ }
+    return VAULT ? VAULT.entry : null;
+  }
+  async function saveEntryPassword(pw, dataKeyRaw) {
+    try {
+      const record = await wrapDataKey(pw, dataKeyRaw);
+      localStorage.setItem(STORE_KEY, JSON.stringify(record));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   // ---------- service worker: decrypts and serves the protected app ----------
   let swReady = null;
   function ensureServiceWorker() {
@@ -152,25 +177,6 @@
   }
   // A fresh gate page always starts locked: drop any key left in the worker.
   const bootClear = swRequest('clear-key').catch(() => {});
-  function getEntryRecord() {
-    try {
-      const raw = localStorage.getItem(STORE_KEY);
-      if (raw) {
-        const r = JSON.parse(raw);
-        if (validRecord(r)) return r;
-      }
-    } catch (e) { /* localStorage unavailable - use the default password */ }
-    return VAULT ? VAULT.entry : null;
-  }
-  async function saveEntryPassword(pw, dataKeyRaw) {
-    try {
-      const record = await wrapDataKey(pw, dataKeyRaw);
-      localStorage.setItem(STORE_KEY, JSON.stringify(record));
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
 
   // ---------- on-screen keyboard (hidden behind the keyboard icon button) ----------
   const LAYOUT = [
@@ -209,19 +215,23 @@
   }
   buildKeyboard();
 
+  const kbdButtons = [btnKeyboard, btnKeyboardAdmin];
   function setKeyboard(open) {
     keyboardOpen = !!open;
     keyboardEl.classList.toggle('open', keyboardOpen);
-    btnKeyboard.classList.toggle('on', keyboardOpen);
-    btnKeyboard.setAttribute('aria-expanded', keyboardOpen ? 'true' : 'false');
     const label = keyboardOpen ? 'Hide keyboard' : 'Show keyboard';
-    btnKeyboard.setAttribute('aria-label', label);
-    btnKeyboard.title = label;
+    for (const b of kbdButtons) {
+      b.classList.toggle('on', keyboardOpen);
+      b.setAttribute('aria-expanded', keyboardOpen ? 'true' : 'false');
+      b.setAttribute('aria-label', label);
+      b.title = label;
+    }
   }
   function toggleKeyboard() {
     setKeyboard(!keyboardOpen);
   }
   btnKeyboard.addEventListener('click', toggleKeyboard);
+  btnKeyboardAdmin.addEventListener('click', toggleKeyboard);
 
   function updateShift() {
     for (const b of keyboardEl.querySelectorAll('button[data-k]')) {
@@ -230,6 +240,90 @@
     }
     const sh = keyboardEl.querySelector('button[data-act="shift"]');
     if (sh) sh.classList.toggle('on', shiftOn);
+  }
+
+  // ---------- input helpers ----------
+  const allInputs = [pwInput, newPw, confirmPw];
+  function activeInput() {
+    if (mode !== 'admin') return pwInput;
+    return activeAdminField === 'confirm' ? confirmPw : newPw;
+  }
+  function focusInput() {
+    if (FINE_POINTER) activeInput().focus({ preventScroll: true });
+  }
+  function syncInputDisplay() {
+    displayEl.classList.toggle('filled', pwInput.value.length > 0);
+    newDisplay.classList.toggle('filled', newPw.value.length > 0);
+    confirmDisplay.classList.toggle('filled', confirmPw.value.length > 0);
+  }
+  function clearInputs() {
+    for (const inp of allInputs) inp.value = '';
+    syncInputDisplay();
+  }
+  function pushChar(ch) {
+    const inp = activeInput();
+    if (busy || inp.value.length >= MAX_LEN) return;
+    inp.value += ch;
+    if (msgEl.classList.contains('error')) setMsg('');
+    syncInputDisplay();
+  }
+  function backspace() {
+    const inp = activeInput();
+    if (busy || !inp.value) return;
+    inp.value = inp.value.slice(0, -1);
+    syncInputDisplay();
+  }
+  function clearActiveInput() {
+    const inp = activeInput();
+    if (busy) return;
+    inp.value = '';
+    syncInputDisplay();
+  }
+
+  for (const inp of allInputs) {
+    const markActive = () => {
+      if (inp === newPw) activeAdminField = 'new';
+      else if (inp === confirmPw) activeAdminField = 'confirm';
+    };
+    for (const ev of ['focus', 'pointerdown', 'mousedown', 'click', 'keydown', 'input']) {
+      inp.addEventListener(ev, markActive);
+    }
+    inp.addEventListener('input', () => {
+      if (busy) {
+        inp.value = inp.value.slice(0, MAX_LEN);
+        return;
+      }
+      if (inp.value.length > MAX_LEN) inp.value = inp.value.slice(0, MAX_LEN);
+      if (msgEl.classList.contains('error')) setMsg('');
+      syncInputDisplay();
+    });
+    inp.addEventListener('keydown', (e) => {
+      if (busy) {
+        if (e.key !== 'Tab') e.preventDefault();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) {
+        if (['a', 'c', 'x', 'v'].includes(e.key.toLowerCase())) e.preventDefault();
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (mode === 'admin' && inp === newPw && newPw.value && !confirmPw.value) {
+          activeAdminField = 'confirm';
+          focusInput();
+          return;
+        }
+        submit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        handleEscape();
+      }
+    });
+  }
+
+  // Keep focus in the active input when clicking on-screen buttons with a mouse
+  for (const el of [keyboardEl, btnKeyboard, btnKeyboardAdmin, btnPrimary, btnSecondary, btnLock]) {
+    el.addEventListener('mousedown', (e) => e.preventDefault());
   }
 
   keyboardEl.addEventListener('click', (e) => {
@@ -253,53 +347,6 @@
     }
   });
 
-  // ---------- input helpers ----------
-  function focusInput() {
-    if (FINE_POINTER) pwInput.focus({ preventScroll: true });
-  }
-  function syncInputDisplay() {
-    displayEl.classList.toggle('filled', pwInput.value.length > 0);
-  }
-  function clearInput() {
-    pwInput.value = '';
-    syncInputDisplay();
-  }
-  function pushChar(ch) {
-    if (busy || pwInput.value.length >= MAX_LEN) return;
-    pwInput.value += ch;
-    if (msgEl.classList.contains('error')) setMsg('');
-    syncInputDisplay();
-  }
-  function backspace() {
-    if (busy || !pwInput.value) return;
-    pwInput.value = pwInput.value.slice(0, -1);
-    syncInputDisplay();
-  }
-
-  pwInput.addEventListener('input', () => {
-    if (busy) return;
-    if (pwInput.value.length > MAX_LEN) pwInput.value = pwInput.value.slice(0, MAX_LEN);
-    if (msgEl.classList.contains('error')) setMsg('');
-    syncInputDisplay();
-  });
-  pwInput.addEventListener('keydown', (e) => {
-    if (busy) {
-      if (e.key !== 'Tab') e.preventDefault();
-      return;
-    }
-    if (e.ctrlKey || e.metaKey) {
-      if (['a', 'c', 'x', 'v'].includes(e.key.toLowerCase())) e.preventDefault();
-      return;
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      submit();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      handleEscape();
-    }
-  });
-
   // ---------- rendering ----------
   function setMsg(text, kind) {
     msgEl.textContent = text || '';
@@ -320,21 +367,9 @@
       pri: 'Unlock'
     },
     admin: {
-      title: 'Admin',
-      sub: 'Enter admin password',
-      sec: 'Back',
-      pri: 'Continue'
-    },
-    new: {
       title: 'Change password',
-      sub: 'Enter new password',
+      sub: 'Set a new password for users',
       sec: 'Cancel',
-      pri: 'Next'
-    },
-    confirm: {
-      title: 'Confirm password',
-      sub: 'Re-enter the new password',
-      sec: 'Back',
       pri: 'Save'
     }
   };
@@ -344,11 +379,13 @@
     titleEl.textContent = cfg.title;
     subEl.textContent = cfg.sub;
     subEl.hidden = !cfg.sub;
+    entryFields.hidden = (m !== 'entry');
+    adminFields.hidden = (m !== 'admin');
     btnSecondary.hidden = (m === 'entry');
     btnSecondary.textContent = cfg.sec;
     btnPrimary.textContent = cfg.pri;
     document.title = cfg.title;
-    clearInput();
+    clearInputs();
     setMsg('');
     shiftOn = false;
     updateShift();
@@ -359,56 +396,29 @@
       adminDataKey = null;
     }
   }
-
-  function enterAdmin() {
-    if (busy) return;
+  function enterAdminChange(dataKeyRaw) {
     clearAdminKey();
-    newPassword = '';
+    adminDataKey = dataKeyRaw;
+    activeAdminField = 'new';
     setMode('admin');
     focusInput();
   }
   function handleEscape() {
-    if (mode !== 'entry') {
+    if (mode === 'admin') {
       clearAdminKey();
-      newPassword = '';
       setMode('entry');
+      focusInput();
     } else {
-      clearInput();
+      clearInputs();
       setMsg('');
+      focusInput();
     }
-    focusInput();
-  }
-
-  // Admin access: press and hold the diamond mark, or Ctrl+Shift+A
-  const cancelPress = () => {
-    if (pressTimer) {
-      clearTimeout(pressTimer);
-      pressTimer = 0;
-    }
-  };
-  brandMark.addEventListener('pointerdown', (e) => {
-    if (busy) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    cancelPress();
-    pressTimer = setTimeout(() => {
-      pressTimer = 0;
-      enterAdmin();
-    }, 1200);
-  });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
-    brandMark.addEventListener(ev, cancelPress);
   }
 
   btnSecondary.addEventListener('click', () => {
     if (busy) return;
-    if (mode === 'confirm') {
-      newPassword = '';
-      setMode('new');
-    } else {
-      clearAdminKey();
-      newPassword = '';
-      setMode('entry');
-    }
+    clearAdminKey();
+    setMode('entry');
     focusInput();
   });
 
@@ -430,7 +440,7 @@
   }
   function fail(text) {
     fails++;
-    clearInput();
+    clearInputs();
     shake();
     focusInput();
     if (fails >= MAX_TRIES) {
@@ -455,77 +465,89 @@
         return;
       }
       const value = pwInput.value;
-      clearInput();
+      pwInput.value = '';
+      syncInputDisplay();
       busy = true;
       btnPrimary.disabled = true;
-      const raw = await unwrapDataKey(value, getEntryRecord());
-      if (!raw) {
+
+      const entryRaw = await unwrapDataKey(value, getEntryRecord());
+      if (entryRaw) {
+        await bootClear;
+        const swResult = await swRequest('set-key', entryRaw).catch(() => null);
+        entryRaw.fill(0);
         busy = false;
         btnPrimary.disabled = false;
-        fail('Wrong password.');
-        return;
-      }
-      await bootClear;
-      const swResult = await swRequest('set-key', raw).catch(() => null);
-      raw.fill(0);
-      busy = false;
-      btnPrimary.disabled = false;
-      if (!swResult || !swResult.ok) {
-        setMsg('Failed to load the page.', 'error');
-        focusInput();
-        return;
-      }
-      fails = 0;
-      unlock();
-    } else if (mode === 'admin') {
-      if (!pwInput.value) {
-        setMsg('Enter admin password.', 'error');
-        return;
-      }
-      const value = pwInput.value;
-      clearInput();
-      busy = true;
-      btnPrimary.disabled = true;
-      const raw = await unwrapDataKey(value, VAULT ? VAULT.admin : null);
-      busy = false;
-      btnPrimary.disabled = false;
-      if (raw) {
+        if (!swResult || !swResult.ok) {
+          setMsg('Failed to load the page.', 'error');
+          focusInput();
+          return;
+        }
         fails = 0;
-        adminDataKey = raw;
-        newPassword = '';
-        setMode('new');
-        focusInput();
-      } else {
-        fail('Wrong admin password.');
-      }
-    } else if (mode === 'new') {
-      if (!pwInput.value) {
-        setMsg('Password cannot be empty.', 'error');
+        unlock();
         return;
       }
-      newPassword = pwInput.value;
-      setMode('confirm');
-      focusInput();
-    } else if (mode === 'confirm') {
-      if (pwInput.value !== newPassword) {
-        clearInput();
+
+      // Not the user password: check whether it is the admin password.
+      const adminRaw = await unwrapDataKey(value, VAULT ? VAULT.admin : null);
+      busy = false;
+      btnPrimary.disabled = false;
+      if (adminRaw) {
+        fails = 0;
+        enterAdminChange(adminRaw);
+        return;
+      }
+      fail('Wrong password.');
+      return;
+    }
+
+    if (mode === 'admin') {
+      const v1 = newPw.value;
+      const v2 = confirmPw.value;
+      if (!v1) {
+        activeAdminField = 'new';
+        setMsg('Enter a new password.', 'error');
+        focusInput();
+        return;
+      }
+      if (!v2) {
+        activeAdminField = 'confirm';
+        setMsg('Confirm the new password.', 'error');
+        focusInput();
+        return;
+      }
+      if (v1 !== v2) {
+        confirmPw.value = '';
+        syncInputDisplay();
+        activeAdminField = 'confirm';
         shake();
         setMsg('Passwords do not match.', 'error');
         focusInput();
         return;
       }
       if (!adminDataKey) {
-        clearInput();
+        clearAdminKey();
         setMode('entry');
         setMsg('Session expired. Try again.', 'error');
         focusInput();
         return;
       }
-      const value = pwInput.value;
-      clearInput();
+
       busy = true;
       btnPrimary.disabled = true;
-      const ok = await saveEntryPassword(value, adminDataKey);
+      const sameAsAdmin = await unwrapDataKey(v1, VAULT ? VAULT.admin : null);
+      if (sameAsAdmin) {
+        sameAsAdmin.fill(0);
+        busy = false;
+        btnPrimary.disabled = false;
+        newPw.value = '';
+        confirmPw.value = '';
+        syncInputDisplay();
+        activeAdminField = 'new';
+        setMsg('Choose a different password.', 'error');
+        focusInput();
+        return;
+      }
+      const ok = await saveEntryPassword(v1, adminDataKey);
       clearAdminKey();
       busy = false;
       btnPrimary.disabled = false;
@@ -534,7 +556,6 @@
         focusInput();
         return;
       }
-      newPassword = '';
       setMode('entry');
       setMsg('Password changed.', 'ok');
       focusInput();
@@ -543,20 +564,10 @@
 
   btnPrimary.addEventListener('click', submit);
 
-  // Keep focus in the password input when clicking on-screen buttons with a mouse
-  for (const el of [keyboardEl, btnKeyboard, btnPrimary, btnSecondary, btnLock]) {
-    el.addEventListener('mousedown', (e) => e.preventDefault());
-  }
-
   // ---------- physical keyboard ----------
   document.addEventListener('keydown', (e) => {
     if (!pageEl.classList.contains('hidden')) return;
-    if (e.ctrlKey && e.shiftKey && (e.key.toLowerCase() === 'a' || e.code === 'KeyA')) {
-      e.preventDefault();
-      enterAdmin();
-      return;
-    }
-    if (e.target === pwInput) return;
+    if (e.target === pwInput || e.target === newPw || e.target === confirmPw) return;
     if (busy) return;
     const onButton = e.target instanceof Element && e.target.closest('button');
     if (onButton && (e.key === 'Enter' || e.key === ' ')) return;
@@ -576,7 +587,7 @@
     }
     if (e.key === 'Delete') {
       e.preventDefault();
-      clearInput();
+      clearActiveInput();
       setMsg('');
       return;
     }
@@ -619,7 +630,6 @@
     swRequest('clear-key').catch(() => {});
     gate.classList.remove('hidden');
     clearAdminKey();
-    newPassword = '';
     fails = 0;
     clearInterval(cdTimer);
     cdTimer = 0;
