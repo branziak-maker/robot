@@ -1,0 +1,291 @@
+:root {
+  --bg: #0b1219;
+  --panel: #101c27;
+  --panel2: #16222e;
+  --line: #8fb6da;
+  --line2: #2e4a63;
+  --text: #f1f5f9;
+  --muted: #93a9bf;
+  --accent: #7fc4ff;
+  --ok: #6ee7a8;
+  --err: #ff8b8b;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color: var(--text);
+  background:
+    radial-gradient(900px 520px at 18% -12%, rgba(127, 196, 255, .14), transparent 60%),
+    radial-gradient(820px 520px at 112% 112%, rgba(80, 130, 190, .12), transparent 60%),
+    var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.hidden { display: none !important; }
+
+/* ---------- password gate ---------- */
+
+.gate {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  overflow-y: auto;
+  animation: gateIn .35s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.gate.leaving { animation: gateOut .28s ease forwards; }
+
+@keyframes gateIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gateOut { to { opacity: 0; transform: scale(.98); } }
+
+.gateBox {
+  width: min(520px, 100%);
+  background: linear-gradient(180deg, rgba(18, 31, 43, .97), rgba(13, 22, 32, .97));
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  padding: 24px 24px 22px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .62), inset 0 0 0 1px rgba(127, 196, 255, .06);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gateBox.shake { animation: shake .36s ease; }
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+
+.brandMark {
+  align-self: center;
+  color: var(--accent);
+  font-size: 30px;
+  line-height: 1;
+  text-shadow: 0 0 18px rgba(127, 196, 255, .5);
+  user-select: none;
+}
+
+.gateTitle {
+  margin: 0;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: .3px;
+}
+
+.gateSub {
+  margin: -6px 0 2px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.display {
+  position: relative;
+  height: 58px;
+  border-radius: 14px;
+  background: rgba(8, 15, 22, .85);
+  border: 2px solid var(--line2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 54px;
+  transition: border-color .15s, box-shadow .15s;
+  overflow: hidden;
+  cursor: pointer;
+}
+.display.filled {
+  border-color: var(--line);
+  box-shadow: 0 0 0 3px rgba(127, 196, 255, .12);
+}
+.dots {
+  color: var(--text);
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: 9px;
+  transform: translateX(4px);
+  white-space: nowrap;
+}
+.display:not(.filled) .dots,
+.display:not(.filled) .caret { display: none; }
+
+.caret {
+  width: 2px;
+  height: 24px;
+  margin-left: 4px;
+  background: var(--accent);
+  border-radius: 1px;
+  animation: blink 1.05s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+.kbdToggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--line2);
+  background: rgba(22, 34, 46, .75);
+  color: var(--muted);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color .15s, color .15s, background .15s, transform .06s;
+}
+.kbdToggle:hover { border-color: var(--line); color: var(--text); }
+.kbdToggle:active { transform: translateY(-50%) scale(.95); }
+.kbdToggle.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(127, 196, 255, .12);
+}
+.kbdToggle svg { display: block; }
+
+.gateMsg {
+  min-height: 20px;
+  margin-top: -4px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+.gateMsg.error { color: var(--err); }
+.gateMsg.ok { color: var(--ok); }
+
+.keyboard {
+  display: none;
+  flex-direction: column;
+  gap: 7px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.keyboard.open {
+  display: flex;
+  animation: kbIn .22s ease;
+}
+@keyframes kbIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.krow {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+.key {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--line2);
+  background: linear-gradient(180deg, #1a2837, #131f2b);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background .1s, border-color .1s, transform .06s, color .1s;
+}
+.key:hover { border-color: var(--line); background: linear-gradient(180deg, #1f3144, #162534); }
+.key:active { transform: translateY(1px) scale(.97); background: #243a50; border-color: var(--accent); }
+.key.wide { flex: 1.55 1 0; font-size: 15px; font-weight: 500; }
+.key.shift.on { background: #264766; border-color: var(--accent); color: #fff; }
+.key:focus-visible, .act:focus-visible, .kbdToggle:focus-visible, .lockBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 2px;
+}
+.act {
+  flex: 1;
+  height: 46px;
+  border-radius: 12px;
+  border: 2px solid var(--line2);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color .15s, background .15s, transform .06s;
+}
+.act:hover { border-color: var(--line); background: rgba(127, 196, 255, .06); }
+.act:active { transform: translateY(1px); }
+.act:disabled { opacity: .55; cursor: default; }
+.actPrimary {
+  background: linear-gradient(180deg, #2f6ea8, #245a8a);
+  border-color: var(--line);
+  color: #fff;
+}
+.actPrimary:hover { background: linear-gradient(180deg, #3a80c0, #2a679d); }
+.actGhost { flex: 0 0 auto; padding: 0 22px; }
+
+/* ---------- page after unlock (placeholder area, empty for now) ---------- */
+
+.page {
+  min-height: 100vh;
+  position: relative;
+  padding: 24px;
+}
+.lockBtn {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid var(--line2);
+  background: rgba(16, 28, 39, .8);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.lockBtn:hover { border-color: var(--line); color: var(--text); background: rgba(22, 34, 46, .9); }
+
+@media (max-width: 440px) {
+  .gate { padding: 10px; }
+  .gateBox { padding: 18px 12px 16px; gap: 10px; }
+  .gateTitle { font-size: 22px; }
+  .display { height: 52px; padding: 0 46px; }
+  .kbdToggle { width: 34px; height: 34px; right: 6px; }
+  .key { height: 40px; font-size: 15px; border-radius: 8px; }
+  .krow { gap: 4px; }
+  .keyboard { gap: 5px; }
+  .key.wide { font-size: 13px; }
+  .act { height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gate, .page, .gateBox.shake, .keyboard.open, .kbdToggle svg { animation: none; }
+  .caret { animation: none; }
+}
