@@ -240,7 +240,7 @@ body {
 .key:active { transform: translateY(1px) scale(.97); background: #243a50; border-color: var(--accent); }
 .key.wide { flex: 1.55 1 0; font-size: 15px; font-weight: 500; }
 .key.shift.on { background: #264766; border-color: var(--accent); color: #fff; }
-.key:focus-visible, .act:focus-visible, .kbdToggle:focus-visible, .lockBtn:focus-visible, .pwInput:focus-visible {
+.key:focus-visible, .act:focus-visible, .kbdToggle:focus-visible, .pwInput:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -293,25 +293,6 @@ body {
   border: 0;
   background: transparent;
 }
-.lockBtn {
-  position: fixed;
-  z-index: 2;
-  top: 42px;
-  right: 10px;
-  height: 30px;
-  padding: 0 14px;
-  border-radius: 9px;
-  border: 1px solid var(--line2);
-  background: rgba(16, 28, 39, .8);
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: border-color .15s, color .15s, background .15s;
-}
-.lockBtn:hover { border-color: var(--line); color: var(--text); background: rgba(22, 34, 46, .9); }
 
 @media (max-width: 440px) {
   .gate { padding: 10px; }

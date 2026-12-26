@@ -38,7 +38,6 @@
   const btnPrimary = document.getElementById('btnPrimary');
   const pageEl = document.getElementById('page');
   const pageFrame = document.getElementById('pageFrame');
-  const btnLock = document.getElementById('btnLock');
 
   // ---------- state ----------
   let mode = 'entry';       // entry | admin
@@ -322,7 +321,7 @@
   }
 
   // Keep focus in the active input when clicking on-screen buttons with a mouse
-  for (const el of [keyboardEl, btnKeyboard, btnKeyboardAdmin, btnPrimary, btnSecondary, btnLock]) {
+  for (const el of [keyboardEl, btnKeyboard, btnKeyboardAdmin, btnPrimary, btnSecondary]) {
     el.addEventListener('mousedown', (e) => e.preventDefault());
   }
 
@@ -611,7 +610,7 @@
     });
   }
 
-  // ---------- unlock / lock ----------
+  // ---------- unlock ----------
   function unlock() {
     if (unlocking) return;
     unlocking = true;
@@ -624,20 +623,6 @@
       unlocking = false;
     }, 280);
   }
-  function lockAgain() {
-    pageEl.classList.add('hidden');
-    pageFrame.src = 'about:blank';
-    swRequest('clear-key').catch(() => {});
-    gate.classList.remove('hidden');
-    clearAdminKey();
-    fails = 0;
-    clearInterval(cdTimer);
-    cdTimer = 0;
-    setMode('entry');
-    setKeyboard(false);
-    focusInput();
-  }
-  btnLock.addEventListener('click', lockAgain);
 
   // ---------- start ----------
   pageFrame.src = 'about:blank';
