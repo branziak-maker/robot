@@ -614,7 +614,11 @@
   function unlock() {
     if (unlocking) return;
     unlocking = true;
-    pageFrame.src = 'app/index.html?session=' + Date.now();
+    const appUrl = 'app/index.html?session=' + Date.now();
+    // Nahradenie namiesto pridania položky histórie: šípka späť v prehliadači
+    // tak neodíde na prázdny skrytý rámček brány.
+    try { pageFrame.contentWindow.location.replace(appUrl); }
+    catch (e) { pageFrame.src = appUrl; }
     gate.classList.add('leaving');
     setTimeout(() => {
       gate.classList.add('hidden');
@@ -625,7 +629,7 @@
   }
 
   // ---------- start ----------
-  pageFrame.src = 'about:blank';
+  // Prázdny iframe je už about:blank; ďalšie nastavovanie src by pridalo históriu.
   setMode('entry');
   setKeyboard(false);
   focusInput();
