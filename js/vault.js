@@ -1,15 +1,15 @@
 window.__HESLO_VAULT__ = {
   "archive": "data/site.bin",
   "entry": {
-    "salt": "auoy8LJVGhoxbBbTmX8gdw==",
-    "iv": "iscnGGKNdWPrmW80",
-    "wrapped": "DTorU0caM/G/TNlDnRSfVinL9OCPgBDCwgHsJ+BcE+6GoDswQOSxi7wRPIQPg2Dy",
+    "salt": "u16X4mPCX437ol7hGxNnIQ==",
+    "iv": "G+Mhdm8Cfrvl/QfB",
+    "wrapped": "7T1Q8kYJj8ad7+IJlOwxabmq9QmO0XmV5D4WFLbwiZsFUtv5pcm5mGD3I9FTgfT9",
     "iter": 210000
   },
   "admin": {
-    "salt": "QfHIEcgtRq5kH87jQXjI6Q==",
-    "iv": "3yNCjQR46oTjmp0m",
-    "wrapped": "NXCyCaMfyNhD3rcORSECvurSNzEhonHheaVJnv+H5RFfeIYXCt0jekkHXA+wti4+",
+    "salt": "qrCtHWj+ikioaeT0SXsCFQ==",
+    "iv": "+u/P+UTt/YHGZsz1",
+    "wrapped": "XzAuI1P1vfdxVd6SkjlqyxI1jxD3WhziAUnmdmkDbIZzdvn2DCSgKYWZWWbk67jq",
     "iter": 210000
   }
 };
