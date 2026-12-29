@@ -8,6 +8,7 @@ let dataKey = null;
 let archivePromise = null;
 let archiveData = null;
 let archiveFiles = null;
+const manualCache = new Map(); // dešifrované manuály (napr. PDF) len v pamäti
 
 function clearState() {
   if (dataKey) dataKey.fill(0);
@@ -15,6 +16,7 @@ function clearState() {
   archivePromise = null;
   archiveData = null;
   archiveFiles = null;
+  manualCache.clear();
 }
 
 async function loadArchive(key) {
@@ -131,6 +133,53 @@ async function serveFile(relPath) {
   });
 }
 
+async function serveManual(relPath) {
+  if (!dataKey) return lockedResponse();
+  try {
+    let plain = manualCache.get(relPath);
+    if (!plain) {
+      const encoded = relPath.split('/').map(encodeURIComponent).join('/');
+      const url = new URL('data/manuals/' + encoded + '.bin', self.registration.scope).href;
+      const resp = await fetch(url, { cache: 'no-store' });
+      if (resp.status === 404) {
+        return new Response('Not found', {
+          status: 404,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+        });
+      }
+      if (!resp.ok) throw new Error('Manual HTTP ' + resp.status);
+      const blob = new Uint8Array(await resp.arrayBuffer());
+      if (blob.length < 29) throw new Error('Manual too short');
+      const iv = blob.subarray(0, 12);
+      const ciphertext = blob.subarray(12);
+      const cryptoKey = await crypto.subtle.importKey(
+        'raw', dataKey, { name: 'AES-GCM' }, false, ['decrypt']
+      );
+      plain = new Uint8Array(await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv }, cryptoKey, ciphertext
+      ));
+      manualCache.set(relPath, plain);
+    }
+    const type = relPath.toLowerCase().endsWith('.pdf')
+      ? 'application/pdf'
+      : 'application/octet-stream';
+    return new Response(plain, {
+      status: 200,
+      headers: {
+        'Content-Type': type,
+        'Content-Length': String(plain.length),
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff'
+      }
+    });
+  } catch (err) {
+    return new Response('Unavailable', {
+      status: 500,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+    });
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -138,6 +187,19 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   const scopeUrl = new URL(self.registration.scope);
   if (url.origin !== scopeUrl.origin) return;
+
+  const manualPrefix = scopeUrl.pathname + 'app/manuals/';
+  if (url.pathname.startsWith(manualPrefix)) {
+    let manualPath;
+    try {
+      manualPath = decodeURIComponent(url.pathname.slice(manualPrefix.length));
+    } catch (err) {
+      return;
+    }
+    if (!manualPath || manualPath.includes('..')) return;
+    event.respondWith(serveManual(manualPath));
+    return;
+  }
 
   const prefix = scopeUrl.pathname + 'app/';
   if (!url.pathname.startsWith(prefix)) return;
