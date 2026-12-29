@@ -1,9 +1,9 @@
 window.__HESLO_VAULT__ = {
   "archive": "data/site.bin",
   "entry": {
-    "salt": "9/3x19AV5HccJI7CLYHCbA==",
-    "iv": "VlXnhrJqYtHwY6Y9",
-    "wrapped": "o9S9K/DjpDblZuZpG3t+wAv95wYlajVFQ/DUL6vkim+bSS+2F0UxXlmqrriiBE9Z",
+    "salt": "HmOsG4nYbu2RlLaEoc4Qjg==",
+    "iv": "5BVR76QP7W3nOdRw",
+    "wrapped": "8Tmq0EIvEtFJ4uzQ9Eel7gPVy26XWMHCvx/R5C2PWZ+gnmoFW8hdrAPmJttzO2ZC",
     "iter": 210000
   },
   "admin": {
