@@ -7,11 +7,15 @@
   //  with the data key, which is wrapped with a key derived from the password
   //  (PBKDF2). Plaintext passwords are never stored.
   //  Entering the admin password opens the change-password form with two new
-  //  textboxes; saving rewraps the data key with the new user password.
+  //  textboxes; saving rewraps the data key and commits the new vault.js to
+  //  GitHub, so the new password is valid in every browser after Pages deploys.
   // ---------------------------------------------------------------------------
   const VAULT = window.__HESLO_VAULT__;
   const ITER = 210000;
-  const STORE_KEY = 'heslo.web.v1';
+  const OLD_STORE_KEY = 'heslo.web.v1'; // staré heslo len v tomto prehliadači (už sa nepoužíva)
+  const REPO = 'branziak-maker/robot';
+  const BRANCH = 'main';
+  const PAGES_VAULT_URL = 'https://branziak-maker.github.io/robot/js/vault.js';
   const MAX_TRIES = 5;
   const COOLDOWN_MS = 5000;
   const MAX_LEN = 64;
@@ -43,6 +47,7 @@
   let mode = 'entry';       // entry | admin
   let activeAdminField = 'new';
   let adminDataKey = null;  // unwrapped data key while in the admin change form
+  let adminDeployToken = null; // GitHub token (decrypted with admin password) for saving vault.js
   let busy = false;
   let shiftOn = false;
   let keyboardOpen = false;
@@ -75,8 +80,8 @@
     );
     return new Uint8Array(bits);
   }
-  // Returns the raw 32-byte data key if the password is correct, otherwise null.
-  async function unwrapDataKey(password, record) {
+  // Vráti odšifrované tajomstvo (ľubovoľná dĺžka), alebo null pri zlom hesle.
+  async function unwrapSecret(password, record) {
     if (!validRecord(record)) return null;
     try {
       const kekBytes = await deriveKek(password, record.salt, record.iter);
@@ -84,15 +89,22 @@
         'raw', kekBytes, { name: 'AES-GCM' }, false, ['decrypt']
       );
       kekBytes.fill(0);
-      const raw = new Uint8Array(await crypto.subtle.decrypt(
+      return new Uint8Array(await crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: b64ToBytes(record.iv) },
         kek,
         b64ToBytes(record.wrapped)
       ));
-      return raw.length === 32 ? raw : null;
     } catch (e) {
       return null;
     }
+  }
+  // Returns the raw 32-byte data key if the password is correct, otherwise null.
+  async function unwrapDataKey(password, record) {
+    const raw = await unwrapSecret(password, record);
+    if (!raw) return null;
+    if (raw.length === 32) return raw;
+    raw.fill(0);
+    return null;
   }
   async function wrapDataKey(password, dataKeyRaw) {
     const salt = new Uint8Array(16);
@@ -115,24 +127,123 @@
       iter: ITER
     };
   }
+  // Heslo sa vždy berie z vault.js na hostingu (žiadne miestne úložisko).
   function getEntryRecord() {
-    try {
-      const raw = localStorage.getItem(STORE_KEY);
-      if (raw) {
-        const r = JSON.parse(raw);
-        if (validRecord(r)) return r;
-      }
-    } catch (e) { /* localStorage unavailable - use the default password */ }
     return VAULT ? VAULT.entry : null;
   }
-  async function saveEntryPassword(pw, dataKeyRaw) {
+
+  // ---------- uloženie nového hesla na hosting (commit cez GitHub API) ----------
+  function b64FromText(text) {
+    const bytes = new TextEncoder().encode(text);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+  function textFromB64(b64) {
+    const raw = atob(String(b64 || '').replace(/\s+/g, ''));
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  async function shortHash(text) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 10);
+  }
+  async function ghRequest(path, token, opts) {
+    const method = (opts && opts.method) || 'GET';
+    const headers = {
+      'Authorization': 'Bearer ' + token,
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+    if (opts && opts.body) headers['Content-Type'] = 'application/json';
+    const res = await fetch('https://api.github.com/repos/' + REPO + path, {
+      method,
+      headers,
+      body: opts && opts.body ? JSON.stringify(opts.body) : undefined,
+      cache: 'no-store'
+    });
+    if (!res.ok) {
+      let detail = '';
+      try { detail = (await res.json()).message || ''; } catch (e) { }
+      throw new Error('GitHub ' + res.status + (detail ? ': ' + detail : ''));
+    }
+    return res.json();
+  }
+  async function getRepoFile(path, token) {
+    const data = await ghRequest('/contents/' + path + '?ref=' + BRANCH, token);
+    return textFromB64(data.content);
+  }
+  async function publishEntryRecord(record, token) {
+    if (!token) throw new Error('Missing deploy token');
+    let lastErr = null;
+    for (let attempt = 0; attempt < 3; attempt++) { // pri súbehu dvoch zmien skús znova
+      try {
+        const ref = await ghRequest('/git/ref/heads/' + BRANCH, token);
+        const headSha = ref.object.sha;
+        const headCommit = await ghRequest('/git/commits/' + headSha, token);
+        const oldVault = await getRepoFile('js/vault.js', token);
+        const oldIndex = await getRepoFile('index.html', token);
+        const m = /window\.__HESLO_VAULT__\s*=\s*([\s\S]*);\s*$/.exec(oldVault);
+        if (!m) throw new Error('Invalid vault.js');
+        const vaultObj = JSON.parse(m[1]);
+        vaultObj.entry = record;
+        const newVault = 'window.__HESLO_VAULT__ = ' + JSON.stringify(vaultObj, null, 2) + ';\n';
+        const hash = await shortHash(newVault);
+        const newIndex = oldIndex.replace(/(["'])js\/vault\.js(?:\?[^"']*)?\1/g,
+          (mm, q) => q + 'js/vault.js?v=' + hash + q);
+        const vaultBlob = await ghRequest('/git/blobs', token, {
+          method: 'POST', body: { content: b64FromText(newVault), encoding: 'base64' }
+        });
+        const indexBlob = await ghRequest('/git/blobs', token, {
+          method: 'POST', body: { content: b64FromText(newIndex), encoding: 'base64' }
+        });
+        const tree = await ghRequest('/git/trees', token, {
+          method: 'POST',
+          body: {
+            base_tree: headCommit.tree.sha,
+            tree: [
+              { path: 'js/vault.js', mode: '100644', type: 'blob', sha: vaultBlob.sha },
+              { path: 'index.html', mode: '100644', type: 'blob', sha: indexBlob.sha }
+            ]
+          }
+        });
+        const commit = await ghRequest('/git/commits', token, {
+          method: 'POST',
+          body: { message: 'Change site password', tree: tree.sha, parents: [headSha] }
+        });
+        await ghRequest('/git/refs/heads/' + BRANCH, token, {
+          method: 'PATCH', body: { sha: commit.sha, force: false }
+        });
+        return commit.sha;
+      } catch (e) {
+        lastErr = e;
+        await new Promise(r => setTimeout(r, 400));
+      }
+    }
+    throw lastErr || new Error('Publish failed');
+  }
+  async function hostedHasRecord(record) {
     try {
-      const record = await wrapDataKey(pw, dataKeyRaw);
-      localStorage.setItem(STORE_KEY, JSON.stringify(record));
-      return true;
+      const res = await fetch(PAGES_VAULT_URL + '?verify=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return false;
+      const src = await res.text();
+      const m = /window\.__HESLO_VAULT__\s*=\s*([\s\S]*);\s*$/.exec(src);
+      if (!m) return false;
+      const obj = JSON.parse(m[1]);
+      return !!obj.entry && obj.entry.wrapped === record.wrapped;
     } catch (e) {
       return false;
     }
+  }
+  async function waitForHostedRecord(record, tries) {
+    for (let i = 0; i < tries; i++) {
+      if (await hostedHasRecord(record)) return true;
+      await new Promise(r => setTimeout(r, 2500));
+    }
+    return false;
   }
 
   // ---------- service worker: decrypts and serves the protected app ----------
@@ -394,10 +505,12 @@
       adminDataKey.fill(0);
       adminDataKey = null;
     }
+    adminDeployToken = null;
   }
-  function enterAdminChange(dataKeyRaw) {
+  function enterAdminChange(dataKeyRaw, deployToken) {
     clearAdminKey();
     adminDataKey = dataKeyRaw;
+    adminDeployToken = deployToken || null;
     activeAdminField = 'new';
     setMode('admin');
     focusInput();
@@ -488,11 +601,19 @@
 
       // Not the user password: check whether it is the admin password.
       const adminRaw = await unwrapDataKey(value, VAULT ? VAULT.admin : null);
+      let deployToken = null;
+      if (adminRaw && VAULT && VAULT.deploy) {
+        const tokenRaw = await unwrapSecret(value, VAULT.deploy);
+        if (tokenRaw) {
+          deployToken = new TextDecoder().decode(tokenRaw);
+          tokenRaw.fill(0);
+        }
+      }
       busy = false;
       btnPrimary.disabled = false;
       if (adminRaw) {
         fails = 0;
-        enterAdminChange(adminRaw);
+        enterAdminChange(adminRaw, deployToken);
         return;
       }
       fail('Wrong password.');
@@ -531,8 +652,14 @@
         return;
       }
 
+      if (!adminDeployToken) {
+        setMsg('Saving to hosting is not configured.', 'error');
+        focusInput();
+        return;
+      }
       busy = true;
       btnPrimary.disabled = true;
+      setMsg('Saving to hosting...', '');
       const sameAsAdmin = await unwrapDataKey(v1, VAULT ? VAULT.admin : null);
       if (sameAsAdmin) {
         sameAsAdmin.fill(0);
@@ -546,17 +673,29 @@
         focusInput();
         return;
       }
-      const ok = await saveEntryPassword(v1, adminDataKey);
-      clearAdminKey();
-      busy = false;
-      btnPrimary.disabled = false;
-      if (!ok) {
-        setMsg('Failed to save the password.', 'error');
+      let record;
+      try {
+        record = await wrapDataKey(v1, adminDataKey);
+        await publishEntryRecord(record, adminDeployToken);
+      } catch (e) {
+        busy = false;
+        btnPrimary.disabled = false;
+        newPw.value = '';
+        confirmPw.value = '';
+        syncInputDisplay();
+        activeAdminField = 'new';
+        setMsg('Failed to save the password on hosting.', 'error');
         focusInput();
         return;
       }
+      VAULT.entry = record; // v tomto okne platí hneď, ostatné ho dostanú po nasadení
+      setMsg('Waiting for hosting...', '');
+      const live = await waitForHostedRecord(record, 24);
+      clearAdminKey();
+      busy = false;
+      btnPrimary.disabled = false;
       setMode('entry');
-      setMsg('Password changed.', 'ok');
+      setMsg(live ? 'Password changed.' : 'Password saved; hosting is still updating.', 'ok');
       focusInput();
     }
   }
@@ -629,6 +768,8 @@
   }
 
   // ---------- start ----------
+  // Staré heslo uložené len v tomto prehliadači odstráň; rozhoduje vault na hostingu.
+  try { localStorage.removeItem(OLD_STORE_KEY); } catch (e) { }
   // Prázdny iframe je už about:blank; ďalšie nastavovanie src by pridalo históriu.
   setMode('entry');
   setKeyboard(false);

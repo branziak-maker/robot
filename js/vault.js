@@ -1,15 +1,21 @@
 window.__HESLO_VAULT__ = {
   "archive": "data/site.bin",
   "entry": {
-    "salt": "TGhaxYTYgbery60zyck9WA==",
-    "iv": "lBwM/LQVEgIu8JXU",
-    "wrapped": "RyBxiyCA2PP9mvYhILrrAnj9CEhxpqrXE32HMXokxrwROkWnIliZh3Tv2+xTH/z+",
+    "salt": "SnX0WQlEGpLluao5slK1vQ==",
+    "iv": "TvNexsxAxFJOL2um",
+    "wrapped": "hM063r/UCqiDdgVJXsXo5rZgbAgr7PWCiXnz2cWifJC31lDzABNcmXTJDSOykeDC",
     "iter": 210000
   },
   "admin": {
-    "salt": "jcd1N3HuRaWT321zjNe55g==",
-    "iv": "PlW3H0tJwA/QfE0q",
-    "wrapped": "KH0NPtifiEI6tdNHv4D9FZVqQUVYkVF8/zee43cc4r/Rl6bwPlkHjsBfVB1ic9PI",
+    "salt": "pK8uFwd+QHBr/l9QE3qhwQ==",
+    "iv": "gcpkG11fz4xUjDh6",
+    "wrapped": "pyP/U78CVRO5DE2ptocibC476RnHsaJyedLU3FKgnBfT8dm0foGd0I7qwdr8za7r",
+    "iter": 210000
+  },
+  "deploy": {
+    "salt": "JRiaB32k8p8DHVeZzuX7lw==",
+    "iv": "OpRdM3gqtSY0ACh1",
+    "wrapped": "jx+jq2C1Hw+7/NAnMoL9QOQ2OU1+1laa3sn+xqGfGqLwbmdo+BGh1OUSBeGXmKANquV+XD9i4ZymV4WZ/9/dwgpvfHIKGkesgEIc+wwTrFAQVn7VJ2DOYQorgHJDDp1PQ/qfowU0UAnXM1cSGA==",
     "iter": 210000
   }
 };
